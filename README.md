@@ -20,10 +20,6 @@ Every winter, thousands of NYC renters report losing heat. The city's response t
 
 **4. A simple model confirms the effect is small.** A linear regression using income and complaint volume explains about 26% of the variation in resolution times (R-squared = 0.26), with predictions typically within ~4 hours. Income and volume are real but minor factors. Most variation comes from things not measured here, like building age and inspection capacity.
 
-## Important Caveat
-
-Correlation is not causation. These results show a pattern, not a cause. Resolution time also doesn't capture complaint severity or complexity. The findings suggest resolution-time gaps are not primarily an income story.
-
 ## Data Sources
 
 - NYC 311 Service Requests (filtered to heat and hot water complaints): https://data.cityofnewyork.us
