@@ -1,0 +1,6 @@
+data/raw/
+data/nyc_heat_full.db
+__pycache__/
+.pytest_cache/
+.DS_Store
+.ipynb_checkpoints/
