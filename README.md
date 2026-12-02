@@ -1,30 +1,81 @@
 # NYC Heat Complaint Analysis
 
-Do some NYC neighborhoods wait longer than others to get their heat fixed, and does it relate to income? I analyzed 869,935 NYC 311 heat and hot water complaints from October 2023 to June 2026 to find out.
+![Tests](https://github.com/anikasndp-code/nyc-heat-complaints/actions/workflows/tests.yml/badge.svg)
 
-## The Question
+Do NYC neighborhoods differ in how long heat/hot water complaints take to resolve, and how does that relate to income?
 
-Every winter, thousands of NYC renters report losing heat. The city's response time isn't the same everywhere. I wanted to know whether resolution times differ by neighborhood, and whether lower-income areas are underserved.
+This project turns 880,000+ NYC 311 complaints into a small data pipeline: clean the raw data, load it into SQLite, build summary tables with SQL, model the results, and serve them through a live API.
 
-## Key Findings
+**Live API:** https://nyc-heat-complaints-api.onrender.com/docs
+(Free hosting: the first request after a quiet period can take ~50 seconds to wake up.)
 
-**1. Resolution time varies by borough.** A typical heat complaint takes 34 to 44 hours to resolve. Manhattan is slowest (~44 hrs) and the Bronx fastest (~34 hrs), roughly a 30% gap.
+## Pipeline
 
-**2. Complaints are deeply seasonal and rising.** Complaints spike every January (up to ~77,000) and nearly vanish each summer (~3,000). Peak volume has climbed each year.
+```
+Raw CSVs (311 complaints + Census income)
+      │
+      ▼
+etl.py      Extract → Transform (clean in pandas) → Load (SQLite) → SQL summary tables
+      │
+      ▼
+model.py    Regression (zip resolution time) + monthly forecast with lag features
+      │
+      ▼
+api.py      FastAPI REST API serving the results
+      │
+      ▼
+test_api.py + GitHub Actions   Tests run automatically on every push
+```
+
+## Data
+
+- **NYC 311 Service Requests**: heat/hot water complaints, Oct 2023 – Jun 2026 (NYC Open Data)
+- **Census ACS 5-year estimates**: median household income by zip code (table B19013)
+
+The raw files are not stored in this repo (too large). `data/nyc_heat.db` holds the small summary tables the API uses.
+
+## Data quality rules (etl.py)
+
+1. Drop complaints that were never closed (no resolution time)
+2. Drop negative resolution times (data entry errors)
+3. Drop complaints with no zip code
+4. Keep one row per complaint ID (no duplicates)
+5. Only report zips with at least 100 complaints, so each median is reliable
+
+886,049 raw complaints → 869,863 clean complaints.
+
+## Results
+
+| Finding | Result |
+|---|---|
+| Zips analyzed (100+ complaints, with income data) | 169 |
+| Correlation: income vs. median resolution time | r = 0.35 (weak; higher-income zips were slightly slower) |
+| Regression (income + complaint count → median hours) | R² = 0.47, MAE ≈ 2.6 hours on a held-out 20% of zips |
+| Monthly forecast (lag-1 and lag-12 features) | MAE ≈ 5,100 complaints/month on the last 6 months |
+
+Complaints are strongly seasonal, peaking every winter. With only two full winters of history, the forecast is rough; the 12-month lag captures the seasonal pattern.
 
 ![Complaints over time](complaints_over_time.png)
+![Resolution time vs. income](resolution_vs_income.png)
 
-**3. Higher-income neighborhoods wait slightly longer, not less.** Across 183 zip codes, income and resolution time show a weak positive correlation (r = 0.33). This is the opposite of what I expected.
+## API endpoints
 
-![Resolution time vs income](resolution_vs_income.png)
+| Endpoint | Returns |
+|---|---|
+| `GET /zips/slowest?limit=10` | Zips with the longest median resolution times |
+| `GET /zips/{zip_code}` | Metrics for one zip (404 if not found) |
+| `GET /forecast` | Predicted complaints for the next month |
 
-**4. A simple model confirms the effect is small.** A linear regression using income and complaint volume explains about 26% of the variation in resolution times (R-squared = 0.26), with predictions typically within ~4 hours. Income and volume are real but minor factors. Most variation comes from things not measured here, like building age and inspection capacity.
+## Run it yourself
 
-## Data Sources
-
-- NYC 311 Service Requests (filtered to heat and hot water complaints): https://data.cityofnewyork.us
-- Median household income by zip code, U.S. Census ACS 2024 5-Year Estimates (table B19013): https://data.census.gov
+```
+pip install -r requirements.txt
+python etl.py          # needs the raw CSVs in data/raw/
+python model.py
+uvicorn api:app --reload    # then open http://127.0.0.1:8000/docs
+pytest
+```
 
 ## Tools
 
-Python, pandas, matplotlib, scikit-learn, NumPy. Full analysis in `Project.ipynb`.
+Python, pandas, SQL (SQLite, window functions), scikit-learn, FastAPI, pytest, GitHub Actions, Render
